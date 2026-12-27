@@ -21,7 +21,7 @@ https://github.com/ssmomonga/fp1 （FP1級 過去問ドリル）の仕組みを�
 |---|---|---|
 | 端末の保存データ（localStorage） | `fp1.…` | `takken.…` |
 | オフライン用キャッシュ | `fp1-v…` | `takken-v…` |
-| Firebase のプロジェクト | `fp1-study` | 宅建専用に新しく作る（ユーザー作業。未設定） |
+| Firebase のプロジェクト | `fp1-study` | `takken-54534`（宅建専用。2026-12-27 に `app/firebase-config.js` へ設定） |
 | Firestore の保存先 | `users/<uid>/fp1/` | `users/<uid>/takken/` |
 | 設定の変数 | `window.FP1_FIREBASE` | `window.TAKKEN_FIREBASE` |
 | 書き出しデータの識別名 | `app:"fp1"` | `app:"takken"`（fp1 のデータは取り込みを断る） |
