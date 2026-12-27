@@ -1,7 +1,7 @@
 """原本テキスト（txt/<年度回>.txt。pdftotext -layout の出力）から、問題文・記述・選択肢・公式の正解番号を抜き出す。
 使い方: python3 extract.py 202601 [問番号…]   … 抜き出した結果を表示する（目視確認用）
 文字を抜き出せる PDF 専用（日本語の対応表 poppler-data が必要）。画像だけの PDF は同じ書式の txt を別に作る。"""
-import os, re, sys
+import json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 Z = str.maketrans('０１２３４５６７８９', '0123456789')
 KANA = 'アイウエオカ'
@@ -20,7 +20,7 @@ def clean(s):
 
 def parse(ym):
     t = open(os.path.join(HERE, 'txt', ym + '.txt'), encoding='utf-8').read().replace('\f', '\n')
-    t = re.split(r'(?m)^.*受験番号.*$|◆合格判定基準', t[t.index('【問'):])[0]   # 表紙と、裏表紙から後ろを除く
+    t = re.split(r'(?m)^.*受\s*験\s*番\s*号.*$|◆\s*合[格否]判定基準', t[t.index('【問'):])[0]   # 表紙と、裏表紙から後ろを除く
     t = re.sub(r'(?m)^.*\.indd\s.*$', '', t)            # 組版の情報
     t = re.sub(r'(?m)^\s*\d{1,2}\s*$', '', t)           # ページ番号
     t = re.sub(r'(?m)^\s*以下の【\s*問[\s\S]*?解答しないでください。', '', t)   # 5問免除の案内
@@ -50,6 +50,9 @@ def parse(ym):
 
 def answers(ym):
     """公式の正解番号 {問: [番号…]}。複数の番号を正解とする問題はリストに2つ以上入る"""
+    f = os.path.join(HERE, 'answers.json')      # 正解番号表を文字として取り出せない回（画像で確認して書き写したもの）
+    fixed = json.load(open(f, encoding='utf-8')) if os.path.exists(f) else {}
+    if ym in fixed: return {i: [int(c)] for i, c in enumerate(fixed[ym].replace(' ', ''), 1)}
     t = open(os.path.join(HERE, 'txt', ym + '.txt'), encoding='utf-8').read().split('試験問題の正解番号')[1].translate(Z)
     t = t.split('※')[0]
     nums, ans = [], []
