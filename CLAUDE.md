@@ -5,7 +5,7 @@ https://github.com/ssmomonga/fp1 （FP1級 過去問ドリル）の仕組みを�
 
 ## 状態
 - 受け取った過去問10回分をすべて収録済み（2026-12-27）。一問一答1,945肢・過去問489問。全問が公式の正解番号と一致
-- 作業用ブランチに push 済み。**main へは未反映（＝アプリは未公開）**。反映はユーザーの確認後
+- 2026-12-27 にユーザーの了承を得て main へ反映し、**公開済み**。以後も main への反映はユーザーの確認後
 
 | 年度回 | 一問一答 | 過去問 | 過去問から外した問題（法改正） |
 |---|---|---|---|
@@ -23,7 +23,7 @@ https://github.com/ssmomonga/fp1 （FP1級 過去問ドリル）の仕組みを�
 - 期限のある特例（不動産取得税3％は2027-03-31まで、など）と毎年の法改正は、受験の年に見直す（`REVIEW.md` に場所を記録）
 
 ## 公開先
-- GitHub Pages: https://ssmomonga.github.io/takken/ （**未公開**。Pages の有効化はユーザー作業＝ `firebase/SETUP.md`）。claude.ai 版は作らない
+- GitHub Pages: https://ssmomonga.github.io/takken/ （2026-12-27 公開）。claude.ai 版は作らない
 - `.github/workflows/pages.yml` が、main の `app/` の変更を自動公開する。main への反映＝公開なので、事前にユーザーへ確認する
 - `tools/pages_wrap.py` が `app/` を `_site/` にコピーし、index.html に doctype・viewport などを付け、sw.js の `/*FIGS*/` を図の一覧に置き換える。`app/index.html` 自体には骨組みを書かない
 - リポジトリは公開設定。過去問の問題文の著作権と転載条件は未確認で、公開するかどうかはユーザーの判断
