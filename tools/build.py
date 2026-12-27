@@ -39,7 +39,7 @@ def build(ym):
         qid = f'{ym}-k{n:02d}'; e = lambda m: err.append(f'{qid}: {m}')
         stem = fix.get(qid, x['stem'])
         special = next((k for k in ('cnt', 'combo') if k in a['opts']), None)
-        neg = bool(re.search(r'(誤っている|違反する|不適当な|不適切な)もの', stem))
+        neg = bool(re.search(r'(誤っている|違反する|不適当な|不適切な|掲げられていない)もの', stem))
         kind = special or ('calc' if 'calc' in a['opts'] else 'neg' if neg else 'pos')
         L, items = a['limbs'], x['items']
         texts = items if special and items else x['choices'] if not special else [''] * len(L)
