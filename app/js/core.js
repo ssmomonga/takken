@@ -57,6 +57,9 @@ const MODES={
   limb:{name:"一問一答",U:"肢",k:"l",list:()=>ITEMS},
   past:{name:"過去問",U:"問",k:"p",list:()=>PITEMS}};
 const modeOfId=id=>/-k\d+-[^-]+$/.test(id)?"limb":"past";
+/* 過去問の番号 k が正解か。alt は、公式に複数の番号が正解とされた問題の2つ目以降の正解 */
+const isRight=(q,k)=>k===q.answer||!!q.alt?.includes(k);
+const answerText=q=>[q.answer,...(q.alt||[])].join("・");   // 正解番号の表示（例「2・3」）
 /* 戻り値: 2つのデータを両方読めたら true（ログイン前の記録を取り込んでよいかの判断に使う） */
 async function loadItems(){
   let pastOk=false;

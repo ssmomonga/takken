@@ -29,4 +29,7 @@ const Q = [], P = [];
     });
   }
 });
+/* 2025年10月の問7＝公式に2つの番号が正解とされた問題（1つ目の記述は正誤を問わない） */
+{ const p = P.find(x => x.id === "202501-k07"), ls = p.limbs.map(id => Q.find(x => x.id === id));
+  p.alt = [p.answer % 4 + 1]; p.own = ls.map((l, i) => ({ stmt: l.stmt, answer: i ? l.answer : null, expl: l.expl, law: "" })); }
 module.exports = { Q, P };

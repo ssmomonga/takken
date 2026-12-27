@@ -526,6 +526,16 @@ test("ログイン：保存先は users/<uid>/takken、ログイン前の記録�
   ok(await ev(page, () => localStorage.getItem("fp1.hist")), "fp1 の保存データには触らない"); eq(page.errors, [], "エラー");
 }, { fb: true, init: LOCAL });
 
+test("過去問：正解が2つある問題は、どちらを選んでも正解", async page => {
+  const p = P.find(x => x.alt), names = [p.answer, p.alt[0]];
+  for (const k of [...names, [1, 2, 3, 4].find(x => !names.includes(x))]) {
+    await ev(page, id => startQuiz([id], "past", ""), p.id); await page.waitForSelector(".pch"); await page.keyboard.press(String(k));
+    const right = names.includes(k); ok((await txt(page, ".verdict")).startsWith(right ? "正解　" : "不正解"), "判定 " + k);
+    ok((await txt(page, ".verdict")).includes(names.join("・")), "正解番号の表示"); eq((await page.$$(".pch .correct")).length, 2, "緑は2つ");
+    ok((await txt(page, "#main")).includes("正誤は問わない"), "問わない記述"); eq(await ev(page, id => Hist.get(id).at(-1)[0], p.id), right ? 1 : 0, "履歴"); }
+  eq(page.errors, [], "エラー");
+});
+
 /* ---------- PWA：ログイン前の記録を、ログイン後に取り込む（2026-12-27 fp1 から） ---------- */
 const preLogin = () => { if (localStorage.getItem("__init")) return; localStorage.setItem("__init", "1");
   localStorage.setItem("takken.hist", JSON.stringify({ "202501": { "202501-k01-1": [[1, 2000]], "202501-k01": [[0, 2100]] }, "202001": { "202001-k02": [[1, 2200]] } }));

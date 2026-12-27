@@ -19,7 +19,7 @@ const itemList=(items,markIdx=-1)=>h("ul",{class:"pitems"},items.map((t,i)=>
 /* 過去問の選択肢1〜4。reveal なら正解を緑、選んだ誤答を赤。onPick が無ければ押せない */
 function choiceList(q,{picked=null,reveal=false,onPick=null,markIdx=-1}={}){
   return h("ol",{class:"pch"},q.choices.map((c,i)=>{
-    const k=i+1,cls=!reveal?"":k===q.answer?"correct":k===picked?"wrong":"";
+    const k=i+1,cls=!reveal?"":isRight(q,k)?"correct":k===picked?"wrong":"";
     return h("li",null,h("button",{class:cls,disabled:!onPick,onclick:onPick&&(()=>onPick(k))},
       h("span",{class:"bub",text:k}),h("span",{class:"txt",text:c}),i===markIdx?curTag():null));}));}
 const passRow=()=>h("div",{class:"row",style:"justify-content:center"},
@@ -104,9 +104,9 @@ function answerSection(p,it,picked,RV,idx){
       ?"キーボード: 1〜4 で選択、P でパス、F でフラグを1つ減らす、矢印の ↑→ でフラグ＋1・↓← で−1"
       :"キーボード: O または 1 で○、X または 0 で×、P でパス、F でフラグを1つ減らす、矢印の ↑→ でフラグ＋1・↓← で−1"}));
     return;}
-  const ok=picked===it.answer;
+  const ok=PAST?isRight(it,picked):picked===it.answer;
   if(PAST){
-    p.append(verdictBox(ok,`正解は ${it.answer}`),histRow(it.id,"この問題の直近の履歴"));
+    p.append(verdictBox(ok,`正解は ${answerText(it)}`),histRow(it.id,"この問題の直近の履歴"));
     pastExplanations(p,it);
   }else{
     p.append(verdictBox(ok,`この肢は ${it.answer?"○（正しい）":"×（誤り）"}`));
@@ -135,8 +135,8 @@ function pastExplanations(p,it){
   limbs.forEach((L,i)=>{
     if(!L)return;
     const name=it.kind==="cnt"||it.kind==="combo"?LABEL[i]:`肢${i+1}`;
-    p.append(box(L,h("div",{class:"lh"},h("span",{text:name}),h("span",{class:"mk",text:L.answer?"○":"×"}),
-      h("span",{class:"hint",text:L.answer?"正しい":"誤り"}))));});}
+    p.append(box(L,h("div",{class:"lh"},h("span",{text:name}),h("span",{class:"mk",text:L.answer==null?"－":L.answer?"○":"×"}),
+      h("span",{class:"hint",text:L.answer==null?"正誤は問わない":L.answer?"正しい":"誤り"}))));});}
 
 /* 一問一答の肢から元の過去問（4択）をカード内に開く。公式の正解は肢を解答した後だけ表示 */
 function origPanel(p,it,answered){
@@ -144,7 +144,7 @@ function origPanel(p,it,answered){
   const li=q.limbs.indexOf(it.id),choiceMark=["pos","neg","calc"].includes(q.kind)&&li>=0;
   const box=h("div",{class:"orig"});
   box.append(h("div",{class:"oh"},h("span",{text:`元の過去問　${examLabel(q.id.slice(0,6))} 問${q.q}`}),
-    h("span",{class:"hint",text:answered?`正解は ${q.answer}`:"正解は肢を解答した後に表示します"})));
+    h("span",{class:"hint",text:answered?`正解は ${answerText(q)}`:"正解は肢を解答した後に表示します"})));
   box.append(h("p",{class:"ostem",text:q.stem}));
   if(q.fig&&q.fig!==it.fig)box.append(figBox(q.fig));
   if(q.items&&q.items.length)box.append(itemList(q.items,["cnt","combo"].includes(q.kind)?li:-1));
@@ -180,7 +180,7 @@ function reviewNav(p,idx){
 /* ---------- 解答・パス・次へ ---------- */
 function submitAnswer(pick){   // 一問一答は true/false、過去問は 1〜4
   if(quiz.picked!=null)return;
-  const it=getItem(quiz.list[quiz.i]),ok=pick===it.answer;
+  const it=getItem(quiz.list[quiz.i]),ok=quiz.mode==="past"?isRight(it,pick):pick===it.answer;
   quiz.picked=pick;
   quiz.results.push(quiz.mode==="past"?{id:it.id,ok,pick}:{id:it.id,ok});
   saveSession();Hist.record(it.id,ok);render();}
@@ -230,7 +230,7 @@ function viewResult(s){
     h("div",{class:"row",style:"gap:6px"},extra,flagBtn(it.id)));
   const wrong=r.filter(x=>!x.ok).map(x=>getItem(x.id)).filter(Boolean);
   if(wrong.length)p.append(h("span",{class:"label",text:"間違えた"+QU}),
-    h("div",{class:"qlist"},wrong.map(it=>row(it,h("span",{class:"hint",text:PAST?`正解 ${it.answer}`:"正解 "+(it.answer?"○":"×")})))));
+    h("div",{class:"qlist"},wrong.map(it=>row(it,h("span",{class:"hint",text:PAST?`正解 ${answerText(it)}`:"正解 "+(it.answer?"○":"×")})))));
   const passed=(quiz.passed||[]).map(id=>getItem(id)).filter(Boolean);
   if(passed.length)p.append(h("span",{class:"label",text:"パスした"+QU}),h("div",{class:"qlist"},passed.map(it=>row(it,null))));
   // やり直し。名前は元の名前＋「（パスした肢）」など、絞り込み条件は元のまま

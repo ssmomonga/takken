@@ -4,9 +4,9 @@
 https://github.com/ssmomonga/fp1 （FP1級 過去問ドリル）の仕組みをもとに 2026-12-27 に作成。ユーザーとのやり取りは日本語。
 
 ## 状態
-- アプリ本体は移植済み。**問題データは未収録**（`app/questions.json`・`app/past.json` は空の配列）
+- アプリ本体は移植済み。問題データは**令和8年度（202601）の見本**を作成し、ユーザーの確認待ち（一問一答190肢・過去問50問）
 - 1年分で見本を作り、ユーザーの確認を受けてから残りの年度を進める
-- **未作成**: 問題データの作成ツール（抜き出し・公式正解との照合・past.json の生成）と手順書。過去問 PDF の形式を見てから作る
+- 受け取った過去問は10回分: 202601・202501・202401・202301・202201・202102・202101・202002・202001・201901
 
 ## 公開先
 - GitHub Pages: https://ssmomonga.github.io/takken/ （**未公開**。Pages の有効化はユーザー作業＝ `firebase/SETUP.md`）。claude.ai 版は作らない
@@ -40,8 +40,10 @@ https://github.com/ssmomonga/fp1 （FP1級 過去問ドリル）の仕組みを�
 - `app/sw.js` … サービスワーカー。JS・CSS を増やしたら `CORE` に足し、`CACHE` の番号を上げる（現在 `takken-v1`）
 - `app/icons/` … 仮のアイコン（家と○×。Claude 作成。差し替え可）
 - `app/questions.json`（一問一答）・`app/past.json`（過去問） … 生成物。手で編集しない
-- `tests/e2e.js` … 回帰テスト（44件。`--list` で一覧。端末保存・偽サーバー・ログイン済みをまねたモード）。`tests/fixture.js` … テスト用の架空の問題。`tests/sw.js` … キャッシュのテスト
+- `tests/e2e.js` … 回帰テスト（45件。`--list` で一覧。端末保存・偽サーバー・ログイン済みをまねたモード）。`tests/fixture.js` … テスト用の架空の問題。`tests/sw.js` … キャッシュのテスト
 - `firebase/` … ルールと設定手順
+- `tools/` … データ作成。`extract.py` 抜き出し、`build.py` 照合と JSON の生成、`preview.py` 公開せずに見られる1つの HTML。解説は `au/<年度回>.txt`、手順と書式は `AUTHORING.md`（作業前に必ず読む）
+- `REVIEW.md` … 法令との照合結果と、未確認の点
 - 原本 PDF はリポジトリに入れない（`.gitignore` 済み）
 
 ## 科目と分類（2026-12-27 ユーザー確定。5科目・48分類。定義は `core.js` の CATS）
@@ -64,11 +66,11 @@ https://github.com/ssmomonga/fp1 （FP1級 過去問ドリル）の仕組みを�
 - 解説の書式: 結論→空行→根拠（比較・複数要件は「・」の箇条書き）→空行→「なお」の補足。重要な語句は `**語句**`（1肢2〜4か所）
 - 計算問題: 正解の肢は公式と途中式を1行1ステップ。誤りの肢は「正しくは**値**です。」に続けて同じ全手順
 - 正誤は公式の正解番号と機械で照合し、個数・組合せ問題は目視でも確認する
-- 現行法は公式資料（e-Gov・国土交通省・法務省・国税庁など）で確認し、結果を `REVIEW.md`（収録時に作成）に残す。確かめられない点は断定しない
+- 現行法は公式資料（e-Gov・国土交通省・法務省・国税庁など）で確認し、結果を `REVIEW.md`に残す。確かめられない点は断定しない
 
 ### データの形
 - `questions.json`（1肢1件）: `id, year, round, q, limb, cat, sub, stem, stmt, answer（現行法の正誤）, expl, law, kind, calc, fig（ある場合）`
-- `past.json`（1問1件）: `id, year, round, q, cat, sub, kind, calc, stem, items（個数・組合せの記述）, choices（4つ）, answer（正解の番号）, limbs（肢の id）, fig, note（注意書き）, own（統計だけ。[{stmt, answer, expl, law}]）`
+- `past.json`（1問1件）: `id, year, round, q, cat, sub, kind, calc, stem, items（個数・組合せの記述）, choices（4つ）, answer（正解の番号）, alt（公式に複数の番号が正解とされたときの2つ目以降）, limbs（肢の id）, fig, note（注意書き）, own（統計と、正誤を問わない記述を含む問題。[{stmt, answer, expl, law}]。answer が null なら「正誤は問わない」）`
 - `kind`: `pos`（正しいものを選ぶ）／`neg`（誤っているもの）／`calc`（計算）／`cnt`（個数）／`combo`（組合せ）
 
 ## アプリ仕様
