@@ -8,12 +8,16 @@
 
 ## 2. 宅建専用の Firebase プロジェクトを作る（端末間の同期を使う場合）
 FP1級のドリルの `fp1-study` とは**別のプロジェクト**を新しく作る。
+メニュー名は変わることがある（以前は Authentication も Firestore も「構築（Build）」の中にあった。2026-12-27 に公式ドキュメントで確認）。
+見つからないときは次のリンクから開く（プロジェクトを選ぶ画面が出たら宅建用を選ぶ）。
+- Authentication: https://console.firebase.google.com/project/_/authentication/providers
+- Firestore: https://console.firebase.google.com/project/_/firestore
 
 1. https://console.firebase.google.com/ で「プロジェクトを作成」（名前の例: `takken-study`。Google アナリティクスは不要）
-2. 「構築」→「Authentication」→「始める」→「ログイン方法」で **Google** を有効にする
-3. 「Authentication」→「設定」→「承認済みドメイン」に **ssmomonga.github.io** を追加する
-4. 「構築」→「Firestore Database」→「データベースを作成」（ロケーションは asia-northeast1 など。本番環境モードで開始）
-5. 「Firestore Database」→「ルール」に、このフォルダの `firestore.rules` の内容を貼り付けて「公開」
+2. 左メニューの「セキュリティ（Security）」→「Authentication」→「始める」→「ログイン方法」で **Google** を有効にする
+3. 同じ「Authentication」の画面の「設定」→「承認済みドメイン」に **ssmomonga.github.io** を追加する
+4. 左メニューの「データベースとストレージ（Databases & Storage）」→「Firestore」→「データベースを作成」（ロケーションは asia-northeast1 など。本番環境モードで開始）
+5. 同じ「Firestore」の画面の「ルール」に、このフォルダの `firestore.rules` の内容を貼り付けて「公開」
 6. 「プロジェクトの設定」（歯車）→「マイアプリ」でウェブアプリ（</>）を登録し、表示される `firebaseConfig` の
    `apiKey`・`authDomain`・`projectId`・`appId` の4つを Claude に伝える
    （アプリに載せて公開される識別子。パスワードや「サービス アカウント」の秘密鍵は伝えない。データはルールで本人だけが読み書きできるように守る）
