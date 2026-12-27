@@ -10,7 +10,6 @@ function homeBanner(){   // インストールできる状態のときだけ、�
 function pwaPanel(){
   const p=h("div",{class:"panel"},h("h2",{text:"アプリとして使う"}),
     h("p",{class:"hint",text:"ホーム画面に追加すると専用の画面で開け、問題はオフラインでも解けます。解答履歴とフラグは、Google アカウントでログインすると端末間で同期できます。"}),
-    h("p",{class:"hint",text:"同じサイトにある FP1級 過去問ドリルが更新されると、オフライン用のデータが消えることがあります（解答履歴は消えません）。オンラインでこのアプリを一度開くと、自動で取り直します。"}),
     h("div",{class:"row"},h("code",{class:"num",style:"font-size:.8rem;overflow-wrap:anywhere;user-select:all",text:PWA_URL})),
     h("span",{class:"label",text:"Android（Chrome）"}),
     steps("Chrome で上の URL を開きます。","画面上の「アプリとしてインストール」か、右上のメニュー（︙）の「アプリをインストール」（または「ホーム画面に追加」→「インストール」）を選びます。"),

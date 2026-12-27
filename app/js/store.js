@@ -33,7 +33,7 @@ const Hist={
   sending:emptyPending(),   // 送信中の変更。送り終えるまでは更新通知の値に重ねる（重ねないと、途中の通知で消えたように扱われる）
 
   async init(){
-    this.readyP=new Promise(r=>this._ready=r);   // サーバーの履歴を読み終えたら解決
+    this.readyP=new Promise(r=>this._ready=r);   // サーバーの履歴を読めたら true、読めなければ false で解決
     let db=null,uid=null;
     try{
       if(window.claude?.use){db=await claude.use("db");const user=await claude.use("user");uid=user?await user.id():null;}
@@ -49,7 +49,7 @@ const Hist={
       for(const[p,key]of Object.entries(LOCAL_KEYS))this[p]=lsGet(key,{});
       this.loaded=true;
       setNote(IS_PWA&&window.TAKKEN_FIREBASE?"ログインしていません（この端末にのみ保存）":"履歴はこのブラウザにのみ保存");
-      this._ready();render();return;
+      this._ready(false);render();return;
     }
     this.mode="db";this.col=col;
     const pd=lsGet(PKEY,null);
@@ -70,9 +70,9 @@ const Hist={
       for(const D of SINGLE_DOCS){this[D.p]={...(single[D.doc]||{}),...this.sending[D.k],...this.pending[D.k]};this.hasDoc[D.doc]=D.doc in single;}
       this.loaded=true;setNote(label);
       if(first&&!snap.metadata.fromCache){   // 前回送れなかった分を送る
-        first=false;this._ready();if(this.hasPending())this.flush();}
+        first=false;this._ready(true);if(this.hasPending())this.flush();}
       if(!quiz||quiz.done)render();
-    },e=>{clearTimeout(timer);this.loaded=true;this._ready();setNote("履歴の保存先エラー（"+e.code+"）");render();});
+    },e=>{clearTimeout(timer);this.loaded=true;this._ready(false);setNote("履歴の保存先エラー（"+e.code+"）");render();});
   },
 
   get(id){return(this.docs[id.slice(0,6)]?.[id]||[]).slice(-HIST_MAX);},
@@ -160,26 +160,28 @@ const Hist={
     const snap=this.sending=this.pending;this.pending=emptyPending();
     const fail=emptyPending();let failed=false;
     for(const[ek,m]of Object.entries(snap.h)){
+      if(!(ek in snap.h))continue;   // 送信中にリセットされた
       try{
         const ref=this.col.doc("h-"+ek);
         if(this.exists.has(ek))await ref.update({h:m});
-        else{await ref.set({h:this.docs[ek]||m});this.exists.add(ek);}
+        else{await ref.set({h:{...(this.docs[ek]||{}),...m}});this.exists.add(ek);}
       }catch(e){fail.h[ek]=m;failed=true;}}
     for(const D of SINGLE_DOCS){
       const m=snap[D.k];if(!Object.keys(m).length)continue;
       try{
         const ref=this.col.doc(D.doc);
         if(this.hasDoc[D.doc])await ref.update({[D.k]:m});
-        else{await ref.set({[D.k]:this[D.p]});this.hasDoc[D.doc]=true;}
+        else{await ref.set({[D.k]:{...this[D.p],...m}});this.hasDoc[D.doc]=true;}
       }catch(e){fail[D.k]=m;failed=true;}}
     if(failed){
-      for(const[ek,m]of Object.entries(fail.h))this.pending.h[ek]={...m,...(this.pending.h[ek]||{})};
+      for(const[ek,m]of Object.entries(fail.h))if(ek in snap.h)this.pending.h[ek]={...m,...(this.pending.h[ek]||{})};
       for(const D of SINGLE_DOCS)this.pending[D.k]={...fail[D.k],...this.pending[D.k]};
       toast("履歴を保存できませんでした。次の操作のときに再送します");}
     this.sending=emptyPending();this.savePending();this.flushing=false;},
 
   async clearAll(){   // 解答履歴をすべて消し、フラグ（理解度）も初期状態（すべて 3）に戻す
-    this.pending.h={};this.sending.h={};this.savePending();
+    this.pending.h={};this.sending.h={};   // flush は送信中の分（sending）を見て、消されたものを送らず、送り直しもしない
+    this.savePending();
     if(this.mode==="db"){for(const ek of Object.keys(this.docs))await this.col.doc("h-"+ek).delete();this.exists=new Set();}
     this.docs={};this.persist("docs");
     await this.setAllLevels(()=>3);},
@@ -297,19 +299,32 @@ async function boot(){
   // 未ログインのまま端末に記録した履歴は、ログイン後に一度だけ同期側へ取り込む
   await Hist.init();
   if(IS_PWA&&FB.user&&Hist.mode==="db"){
-    const ok=await Promise.race([Hist.readyP.then(()=>true),new Promise(r=>setTimeout(()=>r(false),15000))]);
-    if(!ok)return;   // サーバーの履歴を読めないうちは取り込まない（上書きを防ぐ）
-    await itemsP;                     // 取り込みは収録中の肢だけを受け付けるので、問題データを読み終えてから
-    if(dataState!=="ok")return;       // 問題データを読めなかったときは、端末の履歴を残したまま次回に回す
-    const L=Object.fromEntries(Object.entries(LOCAL_KEYS).map(([p,key])=>[p,lsGet(key,{})]));
-    if([L.docs,L.levels,L.scores].some(m=>m&&Object.keys(m).length)){
-      try{
-        const n=await Hist.importData({app:"takken",h:L.docs||{},l:L.levels||{},s:L.scores||{},d:L.daily||{}});
-        for(const key of Object.values(LOCAL_KEYS))try{localStorage.removeItem(key);}catch{}
-        if(n)toast(`この端末の履歴（${n}件）を同期しました`);
-        render();
-      }catch(e){console.warn(e);}}}
+    const ok=await Promise.race([Hist.readyP,new Promise(r=>setTimeout(()=>r(false),15000))]);
+    if(!ok)return;                    // サーバーの履歴を読めないうちは取り込まない（上書きを防ぐ）
+    // importData は問題データに無い id を読み飛ばすので、questions・past とも読めてから取り込む。読めなければ端末の記録を残し、次に開いたときに取り込む
+    if(!await itemsP)return;
+    const loc=Object.fromEntries(Object.entries(LOCAL_KEYS).map(([p,key])=>[p,lsGet(key,null)||{}]));
+    if(!Object.values(loc).some(m=>Object.keys(m).length))return;
+    try{
+      lsSet("takken.preLogin",{...loc,savedAt:nowSec()});   // 取り込む前の控え（アプリでは使わない。直近の1回分だけ）
+      const n=await Hist.importData(onlyMissing(loc));
+      for(const key of Object.values(LOCAL_KEYS))try{localStorage.removeItem(key);}catch{}
+      toast(n?`この端末の履歴（${n}件）を同期しました`:"この端末の記録を同期しました");render();
+    }catch(e){console.warn(e);}}
 }
+/* 未ログイン時の記録 loc から、同期側に無い分だけを取り出して importData の形にする（同期側の値は上書きしない）。
+   履歴と得点は importData が時刻で合わせるのでそのまま渡す */
+function onlyMissing(loc){
+  const firstSync=!Object.keys(Hist.levels).length,d={};
+  const l=Object.fromEntries(Object.entries(loc.levels).filter(([id])=>Hist.levels[id]==null));
+  for(const[day,v]of Object.entries(loc.daily)){
+    if(!v||typeof v!=="object")continue;
+    const cur=Hist.daily[day]||{},nv={};
+    for(const m of["l","p"])if(v[m]&&!cur[m]){nv[m]=v[m];nv[m+"o"]=v[m+"o"];}
+    // フラグ総数は端末側のフラグの合計なので、同期側にまだフラグが1つも無い（初めて同期する）ときだけ取り込む
+    if(firstSync)for(const m of["fl","fp"])if(v[m]!=null)nv[m]=v[m];
+    if(Object.keys(nv).length)d[day]=nv;}
+  return{app:"takken",h:loc.docs,l,s:loc.scores,d};}
 function accountPanel(){   // PWA 版で同期が設定済みかつ未ログインのとき、出題画面の上に出す
   if(!IS_PWA||!window.TAKKEN_FIREBASE||FB.user||!FB.auth)return null;
   return h("div",{class:"panel resume"},h("span",{class:"msg",text:"Google アカウントでログインすると、スマホとパソコンで解答履歴とフラグを同期できます。"}),

@@ -21,7 +21,15 @@ function fakeClaude(opts) {
   const merge = (a, b) => { const o = { ...(a || {}) }; for (const [k, v] of Object.entries(b)) o[k] = v && typeof v === "object" && !Array.isArray(v) ? merge(o[k], v) : v; return o; };
   let listeners = [];
   const emit = () => { const d = load(); const snap = { metadata: { fromCache: false }, docs: Object.keys(d).map(id => ({ id, data: () => JSON.parse(JSON.stringify(d[id])) })) }; listeners.forEach(f => setTimeout(() => f(snap), 0)); };
-  const write = (id, fn) => { if (localStorage.getItem("__fakedb_fail") === "1") return Promise.reject({ code: "unavailable" }); const d = load(); fn(d); save(d); localStorage.setItem(W, String(+(localStorage.getItem(W) || 0) + 1)); emit(); return Promise.resolve(); };
+  const put = (id, fn) => { const d = load(); fn(d); save(d); localStorage.setItem(W, String(+(localStorage.getItem(W) || 0) + 1)); emit(); };
+  const write = (id, fn) => {
+    if (localStorage.getItem("__fakedb_fail") === "1") return Promise.reject({ code: "unavailable" });
+    if (localStorage.getItem("__fakedb_hang") === "1") return new Promise(() => {});   // 返事が来ない（オフライン・送信中に閉じた）
+    const ms = +localStorage.getItem("__fakedb_delay");   // 通信の時間。書き込みの返事より先に、変更の通知が届く
+    if (ms) return new Promise((r, ng) => setTimeout(() => {
+      if (localStorage.getItem("__fakedb_fail") === "1") return ng({ code: "unavailable" });   // 送信の途中で失敗
+      put(id, fn); setTimeout(r, ms); }, ms));
+    put(id, fn); return Promise.resolve(); };
   const col = {
     doc: id => ({ set: v => write(id, d => { d[id] = merge(d[id], v); }), update: v => write(id, d => { d[id] = merge(d[id], v); }), delete: () => write(id, d => { delete d[id]; }) }),
     onSnapshot: (next) => { listeners.push(next); emit(); return () => { listeners = listeners.filter(f => f !== next); }; },
@@ -42,19 +50,28 @@ function fakeFirebase() {
   window.firebase = { apps: [], initializeApp() {}, auth: () => auth, firestore: () => ({ enablePersistence: async () => {}, collection }) };
 }
 
+/* PWA 版でログイン済みの状態をまねる（firebase-config.js の代わりに読み込ませる。保存先は fakeClaude と同じ偽サーバー） */
+const fakeLogin = () => `(${fakeClaude})();
+  const fakeCol = window.claude.use("db").then(d => d.collection("x")); delete window.claude;
+  window.TAKKEN_FIREBASE = {};
+  FB.start = async () => { FB.user = { email: "test" }; const col = await fakeCol;
+    if (localStorage.getItem("__fakedb_readfail") === "1") col.onSnapshot = (next, err) => { setTimeout(() => err({ code: "unavailable" }), 0); };
+    return { user: FB.user, col }; };`;
+
 let browser, failed = 0, passed = 0;
 const only = process.argv.slice(2);
-async function newPage({ db = false, init, fb = false, noData = false } = {}) {
+async function newPage({ db = false, init, fb = false, pwa = false, slow = [], broken = [] } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
   const page = await ctx.newPage(); page.setDefaultTimeout(8000);
   page.errors = [];
   page.on("pageerror", e => page.errors.push(e.message));
   if (db) await ctx.addInitScript(fakeClaude);
   if (init) await ctx.addInitScript(init);
-  await ctx.route("https://takken.test/**", r => {
+  await ctx.route("https://takken.test/**", async r => {
     const p = decodeURIComponent(new URL(r.request().url()).pathname).replace(/^\//, "") || "index.html";
-    if (p === "firebase-config.js") return r.fulfill({ body: `window.TAKKEN_FIREBASE=${fb ? "{}" : "null"};`, contentType: "text/javascript" });   // Firebase 同期は使わない
-    if (noData && p.endsWith(".json")) return r.fulfill({ status: 500, body: "" });
+    if (broken.includes(p)) return r.fulfill({ status: 500, body: "" });
+    if (slow.includes(p)) await new Promise(s => setTimeout(s, 700));
+    if (p === "firebase-config.js") return r.fulfill({ body: pwa ? fakeLogin() : `window.TAKKEN_FIREBASE=${fb ? "{}" : "null"};`, contentType: "text/javascript" });
     if (p === "questions.json") return r.fulfill({ json: Q });
     if (p === "past.json") return r.fulfill({ json: P });
     const f = path.join(SITE, p);
@@ -508,13 +525,96 @@ test("ログイン：保存先は users/<uid>/takken、ログイン前の記録�
   eq([d["users/u1/takken/levels"].l["202501-k01-1"], d["users/u1/takken/scores"].s["202501"][0].c, d["users/u1/takken/daily"].d["2026-01-01"].l], [1, 30, 5], "フラグ・得点・日ごと");
   ok(await ev(page, () => localStorage.getItem("fp1.hist")), "fp1 の保存データには触らない"); eq(page.errors, [], "エラー");
 }, { fb: true, init: LOCAL });
-test("ログイン：問題データを読めないときは、端末の記録を消さない", async page => {
-  await page.waitForTimeout(1000); ok(await ev(page, () => FB.user && dataState === "error"), "前提");
-  ok(await ev(page, () => localStorage.getItem("takken.hist")), "残っている");
-}, { fb: true, init: LOCAL, noData: true });
+
+/* ---------- PWA：ログイン前の記録を、ログイン後に取り込む（2026-12-27 fp1 から） ---------- */
+const preLogin = () => { if (localStorage.getItem("__init")) return; localStorage.setItem("__init", "1");
+  localStorage.setItem("takken.hist", JSON.stringify({ "202501": { "202501-k01-1": [[1, 2000]], "202501-k01": [[0, 2100]] }, "202001": { "202001-k02": [[1, 2200]] } }));
+  localStorage.setItem("__fakedb", JSON.stringify({ "h-202501": { h: { "202501-k01-1": [[0, 1000]] } } })); };
+const loginState = page => ev(page, () => ({ local: JSON.parse(localStorage.getItem("takken.hist")), db: JSON.parse(localStorage.getItem("__fakedb")), pend: Object.keys((JSON.parse(localStorage.getItem("takken.pending")) || {}).h || {}) }));
+const kept = (s, msg) => { eq(Object.keys(s.local || {}).sort(), ["202001", "202501"], msg + "：端末の履歴が残る"); eq([s.db["h-202501"].h, s.pend], [{ "202501-k01-1": [[0, 1000]] }, []], msg + "：サーバーは変えない"); };
+for (const f of ["questions.json", "past.json"]) {
+  test(`PWA：${f} が遅くても、端末の履歴を消さずに取り込む`, async page => {
+    await page.waitForFunction(() => dataState === "ok" && PITEMS.length); await page.waitForTimeout(500);
+    const s = await loginState(page);
+    eq([s.local, s.db["h-202501"].h, s.db["h-202001"]?.h], [null, { "202501-k01-1": [[0, 1000], [1, 2000]], "202501-k01": [[0, 2100]] }, { "202001-k02": [[1, 2200]] }], "取り込み後");
+  }, { pwa: true, init: preLogin, slow: [f] });
+  test(`PWA：${f} が読めないときは取り込まず、端末の履歴を残す`, async page => {
+    await page.waitForTimeout(1200); ok(await ev(page, () => FB.user), "ログイン済み"); kept(await loginState(page), f);
+  }, { pwa: true, init: preLogin, broken: [f] });
+}
+test("PWA：サーバーの履歴が読めないときは取り込まず、端末の履歴を残す", async page => {
+  await page.waitForTimeout(1200); kept(await loginState(page), "読み込みエラー");
+}, { pwa: true, init: `(${preLogin})(); localStorage.setItem("__fakedb_readfail", "1");` });
+const setLocal = (local, db) => `if (!localStorage.getItem("__init")) { localStorage.setItem("__init", "1");
+  for (const [k, v] of Object.entries(${JSON.stringify(local)})) localStorage.setItem("takken." + k, JSON.stringify(v));
+  localStorage.setItem("__fakedb", ${JSON.stringify(JSON.stringify(db))}); }`;
+const A = "202501-k01-1", B = "202501-k02-1", sc = (c, t) => ({ c, n: 50, t });
+const PRE = { levels: { [A]: 0, [B]: 1 }, scores: { "202501": [sc(30, 1000), sc(40, 3000)], "202001": [sc(25, 1500)] },
+  daily: { "2026-12-01": { l: 20, lo: 10, p: 5, po: 4, fl: 100 }, "2026-12-02": { l: 7, lo: 6, fl: 90 } } };
+test("PWA：ログイン前のフラグ・得点・日ごとの記録は、同期側に無い分だけ取り込む", async page => {
+  await page.waitForTimeout(600);
+  const r = await ev(page, () => ({ d: JSON.parse(localStorage.getItem("__fakedb")), left: ["hist", "levels", "scores", "daily"].filter(k => localStorage.getItem("takken." + k)), bak: JSON.parse(localStorage.getItem("takken.preLogin")) }));
+  eq([r.d.levels.l[A], r.d.levels.l[B]], [2, 1], "フラグ：同期側にある肢は変えない");
+  eq(r.d.scores.s, { "202501": [sc(30, 1000), sc(35, 2000), sc(40, 3000)], "202001": [sc(25, 1500)] }, "得点は時刻で合わせる");
+  eq([r.d.daily.d["2026-12-01"], r.d.daily.d["2026-12-02"]], [{ l: 3, lo: 2, fl: 200, p: 5, po: 4 }, { l: 7, lo: 6 }], "日ごとの記録");
+  eq([r.left, r.bak?.levels], [[], PRE.levels], "端末から消し、控えを残す");
+  await page.reload(); await page.waitForTimeout(500);
+  eq((await loginState(page)).db.scores.s["202501"].length, 3, "2回目の起動で増えない"); eq(page.errors, [], "エラー");
+}, { pwa: true, init: setLocal(PRE, { levels: { l: { [A]: 2 } }, scores: { s: { "202501": [sc(35, 2000)] } }, daily: { d: { "2026-12-01": { l: 3, lo: 2, fl: 200 } } } }) });
+test("PWA：初めて同期するときは、ログイン前の記録をすべて取り込む", async page => {
+  await page.waitForTimeout(600); const d = (await loginState(page)).db;
+  eq([d.levels.l, d.scores.s, d.daily.d["2026-12-01"], d.daily.d["2026-12-02"]], [PRE.levels, PRE.scores, PRE.daily["2026-12-01"], PRE.daily["2026-12-02"]], "すべて入る");
+}, { pwa: true, init: setLocal(PRE, {}) });
+
+/* ---------- db：送信中のできごと（2026-12-27 fp1 から） ---------- */
+const slowDb = () => localStorage.setItem("__fakedb_delay", "40");
+const doc = page => ev(page, () => JSON.parse(localStorage.getItem("__fakedb")) || {});
+test("db：初めての同期で、続けて送っても得点などが空にならない", async page => {
+  await ev(page, async () => { Hist.record("202501-k01-1", true); Hist.record("202001-k01-1", false); Hist.setLevel("202501-k01-1", 1); Hist.addScore("202501", { c: 30, n: 50 }); await Hist.flush(); });
+  await page.waitForTimeout(100); const d = await doc(page), day = Object.values(d.daily.d)[0];
+  eq([d["h-202501"].h["202501-k01-1"]?.length, d["h-202001"].h["202001-k01-1"]?.length, d.levels.l["202501-k01-1"], d.scores.s["202501"]?.[0].c, day?.l], [1, 1, 1, 30, 2], "すべて保存");
+}, { db: true, init: slowDb });
+test("db：送信中に次の問題を解いても、日ごとの数と画面の記録が減らない", async page => {
+  const r = await ev(page, async () => {
+    Hist.record("202501-k01-1", true); await Hist.flush(); await new Promise(r => setTimeout(r, 100));
+    Hist.record("202501-k02-1", true); Hist.addScore("202501", { c: 30, n: 50 }); const p = Hist.flush();
+    await new Promise(r => setTimeout(r, 60));   // 履歴の書き込みの通知だけが届いた時点
+    const mid = [Hist.get("202501-k02-1").length, (Hist.scores["202501"] || []).length];
+    Hist.record("202501-k03-1", true); await p; await Hist.flush(); await new Promise(r => setTimeout(r, 100)); return mid; });
+  eq(r, [1, 1], "送信中の画面側の記録"); eq(Object.values((await doc(page)).daily.d)[0].l, 3, "日ごとの解答数");
+}, { db: true, init: slowDb });
+test("db：送信中に閉じても、次に開いたときに送り直す", async page => {
+  await ev(page, () => { localStorage.setItem("__fakedb_hang", "1"); Hist.record("202501-k01-1", true); Hist.addScore("202501", { c: 30, n: 50 }); Hist.flush(); });
+  await page.waitForTimeout(50); await ev(page, () => localStorage.setItem("__fakedb_hang", "0"));
+  await page.reload(); await page.waitForTimeout(500); const d = await doc(page);
+  eq([d["h-202501"]?.h["202501-k01-1"]?.length, d.scores?.s["202501"]?.length], [1, 1], "送り直し");
+  eq(await ev(page, () => Object.values(JSON.parse(localStorage.getItem("takken.pending"))).map(m => Object.keys(m).length)), [0, 0, 0, 0], "送信待ちが空に");
+}, { db: true });
+const histLeft = async page => [Object.keys(await doc(page)).filter(k => k.startsWith("h-")), await ev(page, () => Hist.get("202501-k01-1").length + Hist.get("202001-k01-1").length)];
+test("db：送信中にリセットしても、消した履歴が戻らない", async page => {
+  await ev(page, async () => { Hist.record("202501-k01-1", true); Hist.record("202001-k01-1", true); const p = Hist.flush(); await new Promise(r => setTimeout(r, 50)); await Hist.clearAll(); await p; await Hist.flush(); });
+  await page.waitForTimeout(200); eq(await histLeft(page), [[], 0], "履歴なし");
+}, { db: true, init: slowDb });
+test("db：リセットしたあとに、残っていた履歴を送らない", async page => {
+  const sent = await ev(page, async () => {
+    const log = [], col = Hist.col; let reset = false;
+    Hist.col = { doc: id => { const d = col.doc(id), w = f => v => { if (reset && id.startsWith("h-")) log.push(id); return d[f](v); }; return { set: w("set"), update: w("update"), delete: () => d.delete() }; } };
+    Hist.record("202001-k01-1", true); Hist.record("202501-k01-1", true); const p = Hist.flush();   // 1つ目を送っている間にリセット
+    await new Promise(r => setTimeout(r, 10)); reset = true; await Hist.clearAll(); await p; await Hist.flush(); return log; });
+  eq(sent, [], "リセット後に送った履歴"); await page.waitForTimeout(100); eq(await histLeft(page), [[], 0], "履歴なし");
+}, { db: true, init: slowDb });
+test("db：送信中にリセットし、その送信が失敗しても、消した履歴が戻らない", async page => {
+  await ev(page, async () => {
+    const col = Hist.col; let fail = true;   // 履歴の書き込みだけが、少し遅れて失敗する
+    Hist.col = { doc: id => { const d = col.doc(id), w = f => v => fail && id.startsWith("h-") ? new Promise((_, ng) => setTimeout(() => ng({ code: "unavailable" }), 40)) : d[f](v); return { set: w("set"), update: w("update"), delete: () => d.delete() }; } };
+    Hist.record("202501-k01-1", true); const p = Hist.flush(); await Hist.clearAll(); await p; fail = false; await Hist.flush(); });
+  await page.waitForTimeout(100); eq(await histLeft(page), [[], 0], "履歴なし");
+  eq(await ev(page, () => Object.keys(JSON.parse(localStorage.getItem("takken.pending")).h)), [], "送信待ちにも残らない");
+}, { db: true });
 
 /* 5つずつ同時に動かす */
 (async () => {
+  if (only[0] === "--list") return console.log(tests.map(t => t.name).join("\n"));   // テスト名の一覧だけを出す
   browser = await chromium.launch();
   const queue = tests.filter(t => !only.length || only.some(o => t.name.includes(o)));
   const worker = async () => {

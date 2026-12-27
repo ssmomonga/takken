@@ -57,7 +57,9 @@ const MODES={
   limb:{name:"一問一答",U:"肢",k:"l",list:()=>ITEMS},
   past:{name:"過去問",U:"問",k:"p",list:()=>PITEMS}};
 const modeOfId=id=>/-k\d+-[^-]+$/.test(id)?"limb":"past";
+/* 戻り値: 2つのデータを両方読めたら true（ログイン前の記録を取り込んでよいかの判断に使う） */
 async function loadItems(){
+  let pastOk=false;
   try{
     const r=await fetch("questions.json",{cache:"no-cache"});
     if(!r.ok)throw new Error(r.status);
@@ -66,7 +68,8 @@ async function loadItems(){
     dataState="ok";
     try{   // 過去問モードのデータ（読めなくても一問一答は使える）
       const pr=await fetch("past.json",{cache:"no-cache"});
-      if(pr.ok){PITEMS=(await pr.json()).filter(x=>x&&x.id);PBYID=new Map(PITEMS.map(x=>[x.id,x]));}
+      if(pr.ok){PITEMS=(await pr.json()).filter(x=>x&&x.id);PBYID=new Map(PITEMS.map(x=>[x.id,x]));pastOk=true;}
     }catch{}
   }catch(e){dataState="error";}
-  render();}
+  render();
+  return dataState==="ok"&&pastOk;}

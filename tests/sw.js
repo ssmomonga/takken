@@ -2,8 +2,8 @@
    同じサイトに /takken/ と /fp1/ を並べて配信し（このPCの中だけで開くローカルサーバー）、実際のブラウザで確かめる。
    - 宅建版は、ほかのアプリのキャッシュを消さない。自分の古いキャッシュだけ消す
    - オフラインで開ける
-   - キャッシュが消された（fp1 の更新など）あと、オンラインで一度開けば取り直す
-   fp1 の app フォルダを渡すと、本物の fp1 の sw.js で消される場合も試す（fp1 のファイルは読むだけ） */
+   - キャッシュが何かの理由で消されたあと、オンラインで一度開けば取り直す
+   fp1 の app フォルダを渡すと、本物の fp1 の sw.js とも並べて確かめる（fp1 のファイルは読むだけ） */
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), path = require("path"), os = require("os"), { execFileSync } = require("child_process");
 const ROOT = path.resolve(__dirname, ".."), FP1 = process.argv[2];
@@ -30,21 +30,22 @@ const ok = (c, m) => { if (!c) throw new Error(m); console.log("ok   " + m); };
   try {
     // ほかのアプリのキャッシュと、宅建の古いキャッシュを先に作っておく
     await page.goto(U + "/takken/style.css");
-    await page.evaluate(async () => { for (const k of ["fp1-v21", "other-app", "takken-v0"]) await (await caches.open(k)).put("/x", new Response("x")); });
+    await page.evaluate(async () => { for (const k of ["fp1-v0", "other-app", "takken-v0"]) await (await caches.open(k)).put("/x", new Response("x")); });
     await page.goto(U + "/takken/"); await page.evaluate(() => navigator.serviceWorker.ready);
     await until(async () => !(await keys()).includes("takken-v0"), "古い宅建のキャッシュの削除");
     const k = await keys();
     ok(!k.includes("takken-v0") && k.filter(x => x.startsWith("takken-")).length === 1, "宅建の古いキャッシュだけを消す");
-    ok(k.includes("fp1-v21") && k.includes("other-app"), "fp1 など、ほかのアプリのキャッシュは残す");
+    ok(k.includes("fp1-v0") && k.includes("other-app"), "fp1 など、ほかのアプリのキャッシュは残す");
     const full = await count(); ok(full >= 17, `必要なファイルを保存（${full}件）`);
     await page.reload(); await page.waitForSelector("#main .panel");
     await ctx.setOffline(true); await page.reload(); await page.waitForSelector("#main .panel");
     ok((await page.textContent("h1")) === "宅建 過去問ドリル", "オフラインで開ける"); await ctx.setOffline(false);
-    if (FP1) {   // 本物の fp1 の sw.js を動かす
+    if (FP1) {   // 本物の fp1 の sw.js を並べて動かす（fp1 の古いキャッシュが消えるまで待つ）
       await page.goto(U + "/fp1/"); await page.evaluate(() => navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready));
-      await until(async () => !(await keys()).includes("other-app"), "fp1 の sw.js による削除");
-      ok(!(await keys()).some(x => x.startsWith("takken-")), "（確認）fp1 の sw.js は宅建のキャッシュも消す");
-    } else { await page.evaluate(async () => { for (const x of await caches.keys()) if (x.startsWith("takken-")) await caches.delete(x); }); }
+      await until(async () => !(await keys()).includes("fp1-v0"), "fp1 の古いキャッシュの削除");
+      ok(await count() >= full, "本物の fp1 の sw.js は、宅建のキャッシュを消さない");
+    }
+    await page.evaluate(async () => { for (const x of await caches.keys()) if (x.startsWith("takken-")) await caches.delete(x); });
     await page.goto(U + "/takken/");
     await until(async () => await count() >= full, "取り直し");
     ok(true, "消されたあと、オンラインで一度開くと取り直す");
