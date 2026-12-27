@@ -52,7 +52,10 @@ def answers(ym):
     """公式の正解番号 {問: [番号…]}。複数の番号を正解とする問題はリストに2つ以上入る"""
     f = os.path.join(HERE, 'answers.json')      # 正解番号表を文字として取り出せない回（画像で確認して書き写したもの）
     fixed = json.load(open(f, encoding='utf-8')) if os.path.exists(f) else {}
-    if ym in fixed: return {i: [int(c)] for i, c in enumerate(fixed[ym].replace(' ', ''), 1)}
+    if ym in fixed:   # [23] は複数の番号が正解、* は正解なし（全員正解）
+        a = re.findall(r'\[\d+\]|[1-4*]', fixed[ym])
+        if len(a) != 50: raise SystemExit(f'{ym}: answers.json の正解番号が50問分ない')
+        return {i: [1, 2, 3, 4] if c == '*' else [int(x) for x in c.strip('[]')] for i, c in enumerate(a, 1)}
     t = open(os.path.join(HERE, 'txt', ym + '.txt'), encoding='utf-8').read().split('試験問題の正解番号')[1].translate(Z)
     t = t.split('※')[0]
     nums, ans = [], []

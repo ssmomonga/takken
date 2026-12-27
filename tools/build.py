@@ -58,7 +58,7 @@ def build(ym):
         elif special == 'combo':
             hit = {KANA[i] for i, t in enumerate(then) if t is want}
             if [i + 1 for i, t in enumerate(x['choices']) if set(re.findall('[ア-カ]', t)) == hit] != key: e(f'組合せが公式正解と合わない（{hit}、正解 {key}）')
-        elif [i + 1 for i, t in enumerate(then) if t is want] != key: e(f'正誤が公式正解と合わない（{then}、正解 {key}）')
+        elif [i + 1 for i, t in enumerate(then) if t is want] != (key if len(key) < 4 else []): e(f'正誤が公式正解と合わない（{then}、正解 {key}）')
         base = {'id': '', 'year': int(ym[:4]), 'round': int(ym[4:]), 'q': n}
         calc, own_only = 'calc' in a['opts'], 'own' in a['opts']
         limbs = []
