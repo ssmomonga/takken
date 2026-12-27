@@ -1,0 +1,17 @@
+{
+  "name": "宅建 過去問ドリル",
+  "short_name": "宅建過去問",
+  "description": "宅地建物取引士試験の過去問を学習するアプリ",
+  "lang": "ja",
+  "id": "/takken/",
+  "start_url": "./#drill",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f8f5",
+  "theme_color": "#0f6670",
+  "icons": [
+    {"src": "icons/icon-192x192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512x512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-maskable-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

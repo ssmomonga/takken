@@ -1,0 +1,30 @@
+# app/ を GitHub Pages に公開する。main に app/ の変更が入るたびに自動で公開する。
+name: Deploy app to GitHub Pages
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "tools/pages_wrap.py", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      # index.html に doctype・viewport などの骨組みを付けて _site/ に出力（スマホ表示用）
+      - run: python3 tools/pages_wrap.py _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
